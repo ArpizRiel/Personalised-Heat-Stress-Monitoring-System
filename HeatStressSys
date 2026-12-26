@@ -1,1 +1,25 @@
 // Main code for the system.
+#include <Wire.h>
+#include <WiFiS3.h>
+#include <PubSubClient.h>
+#include <Adafruit_BME280.h>
+#include <MPU6050.h>
+#include <math.h>
+
+// CONFIGURATION & PIN DEFINITIONS
+const char* WIFI_SSID     = "YOUR_WIFI_SSID";
+const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
+
+const char* MQTT_BROKER   = "broker.hivemq.com"; // Replaceable
+const int   MQTT_PORT     = 1883;
+const char* MQTT_TOPIC    = "bitsydb/worker1";
+
+// Telegram Bot credentials (use a secure HTTPS client or proxy for production)
+const char* TELEGRAM_TOKEN   = "YOUR_BOT_TOKEN";
+const char* TELEGRAM_CHAT_ID = "YOUR_CHAT_ID";
+
+// Hardware Pins (adjust to match your soldered wiring)
+const int PIN_MQ135     = A0;  // Analog gas sensor
+const int PIN_BUZZER    = 8;   // Active piezo buzzer (Digital)
+const int PIN_VIBRATION = 9;   // PWM coin vibration motor
+const int PIN_ALERT_LED = 7;   // Red status LED
