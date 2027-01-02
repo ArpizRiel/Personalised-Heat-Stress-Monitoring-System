@@ -1,9 +1,13 @@
 # Personalised Heat Stress Monitoring System
-This repository is for ECC3313-1 Project where we were assigned to create an IoT Monitoring System that are themed Health Monitoring at Faculty of Engineering UPM.
-Our Group is BitsyDB, taken from a fictional character in a Dungeon and Dragons Campaign, who is named Bitsy and DB is short for Database.
+An IoT health monitoring project developed by **Group BitsyDB** for **ECC3313-1 (Embedded Systems Design)** at the Faculty of Engineering, Universiti Putra Malaysia (UPM). 
 
-Personalized Heat Stress Monitoring System is a wearable IoT system that tracks and records environmental temperature, humidity, gas, spine positional angle, and blood oxygen level. These data are then processed to indicate whether the user in optimal condition for outdoor labor. 
+## About the Project
+The **Personalised Heat Stress Monitoring System** is a wearable IoT prototype designed to keep workers and students safer during outdoor labor and non-air-conditioned workshop operations. It continuously tracks:
+- **Environment:** Ambient temperature, humidity, and airborne gas levels
+- **Physiology:** Heart rate and blood oxygen saturation (SpO₂)
+- **Ergonomics:** Spine/posture tilt angle (with fall/prolonged-tilt alerting)
 
+All readings are processed in real time on the device to determine whether the user is in **Normal**, **Warning**, or **Danger** state which can trigger alerts locally  (LED, vibration motor, and buzzer) and over the network (Telegram notification and webapp)
 
 ## Components Used
 
