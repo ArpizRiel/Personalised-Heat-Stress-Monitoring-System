@@ -25,6 +25,9 @@ const char WIFI_SSID[] = "WIFI_SSID";
 const char WIFI_PASS[] = "WIFI_Password";
 
 WiFiServer server(80);
+const char* TELEGRAM_TOKEN = "YOUR_BOT_TOKEN";
+const char* TELEGRAM_CHAT_ID = "YOUR_CHAT_ID";
+#include "telegram_alert.h"
 
 // ---- Pins & Hardware ----
 const int GAS_PIN = A0, LED_PIN = 7, BUZZER_PIN = 8, MOTOR_PIN = 9;
@@ -444,6 +447,7 @@ void loop() {
   digitalWrite(BUZZER_PIN, latestBuzzer ? BUZZER_ON : BUZZER_OFF);
   digitalWrite(MOTOR_PIN, latestMotor ? HIGH : LOW);
   updateDisplay();
+  updateTelegram(level, reason);
 
   Serial.print("Gas : "); Serial.print(gas, 0); Serial.print(" ppm | Heart Rate : ");
   if (bpm) Serial.print(bpm); else Serial.print("--");
