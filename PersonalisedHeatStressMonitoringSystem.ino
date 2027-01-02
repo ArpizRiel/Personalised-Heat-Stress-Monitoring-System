@@ -1,6 +1,13 @@
 // BitsyDB Heat Stress Monitor - Arduino UNO R4 WiFi (Built-in Web Server)
+// Team Member : 
+// 1.MOHAMAD HAIRIEL HAFFIZ BIN MAT RODZI - 229200
+// 2.IKMAL HADI BIN MOHD SANI - 230911
+// 3.MOHAMED IBRAHIM ABDULRAHMAN AHMED ELTIGANI - 226911
+// 4.MUHAMMAD NAJMI IZUDDIN BIN ZAKARIA - 229002
+//
 // Libraries: "Adafruit BME280 Library" and
 // "SparkFun MAX3010x Pulse and Proximity Sensor Library"
+// Display: also install "Adafruit ST7735 and ST7789 Library" (and "Adafruit GFX")
 // (WiFiS3.h and Arduino_LED_Matrix.h are pre-installed with UNO R4 WiFi)
 
 #include <Wire.h>
@@ -9,10 +16,13 @@
 #include "MAX30105.h"
 #include "heartRate.h"
 #include "Arduino_LED_Matrix.h"
+#include <SPI.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_ST7789.h>
 
 // ---- WiFi Credentials ----
-const char WIFI_SSID[] = "tak Okeh";
-const char WIFI_PASS[] = "Arpiz1618";
+const char WIFI_SSID[] = "WIFI_SSID";
+const char WIFI_PASS[] = "WIFI_Password";
 
 WiFiServer server(80);
 
@@ -31,6 +41,11 @@ const unsigned long TILT_DANGER_TIME = 30000;     // 30 seconds in ms
 Adafruit_BME280 bme;
 MAX30105 pulse;
 ArduinoLEDMatrix matrix;
+
+// ---- TFT display (SDA -> D11, SCL -> D13, through 74HC4050) ----
+const int TFT_CS = 10, TFT_DC = 6, TFT_RST = 5;
+Adafruit_ST7789 tft(TFT_CS, TFT_DC, TFT_RST);
+String shown[8];   // what is on each line now
 
 const uint32_t MATRIX_ALL_ON[]  = { 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF };
 const uint32_t MATRIX_ALL_OFF[] = { 0x00000000, 0x00000000, 0x00000000 };
@@ -150,6 +165,41 @@ bool readAccel(float &x, float &y, float &z) {
   return true;
 }
 
+// Redraw a line only when its text changes (keeps the loop fast)
+void showLine(int line, int y, int size, uint16_t color, String text) {
+  if (shown[line] == text) return;
+  shown[line] = text;
+  tft.fillRect(0, y, 240, size * 8, ST77XX_BLACK);
+  tft.setCursor(0, y);
+  tft.setTextSize(size);
+  tft.setTextColor(color);
+  tft.print(text);
+}
+
+void updateDisplay() {
+  uint16_t color = currentLevel == 2 ? ST77XX_RED : currentLevel == 1 ? ST77XX_YELLOW : ST77XX_GREEN;
+  String status = currentLevel == 2 ? "DANGER" : currentLevel == 1 ? "WARNING" : "NORMAL";
+
+  showLine(0, 5,   4, color, status);
+  showLine(1, 50,  3, ST77XX_WHITE, "Gas  " + String(latestGas, 0) + " ppm");
+  showLine(2, 80,  3, ST77XX_WHITE, "HR   " + (bpm ? String(bpm) : String("--")) + " bpm");
+  showLine(3, 110, 3, ST77XX_WHITE, "Tilt " + (latestTiltOK ? String(latestTilt, 0) : String("--")) + " deg");
+  showLine(4, 140, 3, ST77XX_WHITE, "Temp " + (bmeOK ? String(latestTemp, 1) : String("--")) + " C");
+  showLine(5, 175, 2, ST77XX_CYAN, String("Buz:") + (latestBuzzer ? "ON" : "OFF") + "  Vib:" + (latestMotor ? "ON" : "OFF"));
+
+  String reason = latestReason;
+  reason.replace("\xC2\xB0", "");  // the screen cannot draw the degree symbol
+  if (!bmeOK || !maxOK || !mpuOK) reason += " (sensor missing)";
+  if (shown[6] != reason) {
+    shown[6] = reason;
+    tft.fillRect(0, 200, 240, 40, ST77XX_BLACK);
+    tft.setCursor(0, 200);
+    tft.setTextSize(1);
+    tft.setTextColor(color);
+    tft.print(reason);
+  }
+}
+
 void updateMatrixFlash(int level) {
   if (level == 0) {
     if (matrixState) {
@@ -230,6 +280,11 @@ void setup() {
   delay(2000);
   Wire.begin();
 
+  tft.init(240, 240);
+  tft.setRotation(0);   // try 1, 2 or 3 if the text is sideways
+  tft.fillScreen(ST77XX_BLACK);
+  showLine(0, 5, 3, ST77XX_WHITE, "Starting...");
+
   bmeOK = bme.begin(0x76) || bme.begin(0x77);
   maxOK = pulse.begin(Wire);
   if (maxOK) pulse.setup();
@@ -250,25 +305,60 @@ void setup() {
 // Connect to WiFi
   Serial.print("Connecting to WiFi: ");
   Serial.println(WIFI_SSID);
+  tft.fillScreen(ST77XX_BLACK);
+  for (int i = 0; i < 8; i++) shown[i] = "";
+  showLine(0, 5, 2, ST77XX_YELLOW, "Connecting to WiFi");
+  showLine(1, 40, 2, ST77XX_WHITE, WIFI_SSID);
+
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   unsigned long wifiStart = millis();
+  int dots = 0;
   while ((WiFi.status() != WL_CONNECTED || WiFi.localIP() == IPAddress(0, 0, 0, 0)) && millis() - wifiStart < 20000) {
     delay(500);
     Serial.print(".");
-  }
-  if (WiFi.status() == WL_CONNECTED && WiFi.localIP() != IPAddress(0, 0, 0, 0)) {
-    Serial.println("\nWiFi connected!");
-    Serial.print("Open this URL in browser: http://");
-    Serial.println(WiFi.localIP());
-    server.begin();
-  } else {
-    Serial.println("\nWiFi failed or no IP assigned. Continuing offline.");
+    dots = dots % 10 + 1;
+    String bar = "";
+    for (int i = 0; i < dots; i++) bar += ".";
+    showLine(2, 80, 3, ST77XX_CYAN, bar);
   }
 
-  Serial.println("Warming up 60 s. Keep in clean air and hold upright.");
-  delay(60000);
+  String ipText = "Offline";
+  if (WiFi.status() == WL_CONNECTED && WiFi.localIP() != IPAddress(0, 0, 0, 0)) {
+    IPAddress ip = WiFi.localIP();
+    ipText = String(ip[0]) + "." + ip[1] + "." + ip[2] + "." + ip[3];
+    Serial.println("\nWiFi connected!");
+    Serial.print("Open this URL in browser: http://");
+    Serial.println(ip);
+    server.begin();
+    showLine(2, 80, 2, ST77XX_GREEN, "Connected!");
+    showLine(3, 110, 2, ST77XX_CYAN, ipText);
+  } else {
+    Serial.println("\nWiFi failed or no IP assigned. Continuing offline.");
+    showLine(2, 80, 2, ST77XX_RED, "WiFi failed");
+    showLine(3, 110, 2, ST77XX_WHITE, "Continuing offline");
+  }
+  delay(3000);
+
+  // Calibration with countdown
+  Serial.println("Calibrating... Keep in clean air and hold upright.");
+  tft.fillScreen(ST77XX_BLACK);
+  for (int i = 0; i < 8; i++) shown[i] = "";
+  showLine(0, 5, 2, ST77XX_YELLOW, "Calibrating...");
+  showLine(1, 40, 2, ST77XX_WHITE, "Hold upright");
+  showLine(3, 180, 2, ST77XX_CYAN, ipText);
+
+  for (int sec = 60; sec > 0; sec--) {
+    Serial.print("Calibrating... ");
+    Serial.print(sec);
+    Serial.println(" s left");
+    showLine(2, 90, 6, ST77XX_WHITE, String(sec) + " s");
+    delay(1000);
+  }
   cleanRs = gasRs();
   if (mpuOK) readAccel(refX, refY, refZ);
+
+  tft.fillScreen(ST77XX_BLACK);
+  for (int i = 0; i < 8; i++) shown[i] = "";
 }
 
 void loop() {
@@ -353,6 +443,7 @@ void loop() {
   digitalWrite(LED_PIN, level >= 1 ? HIGH : LOW);
   digitalWrite(BUZZER_PIN, latestBuzzer ? BUZZER_ON : BUZZER_OFF);
   digitalWrite(MOTOR_PIN, latestMotor ? HIGH : LOW);
+  updateDisplay();
 
   Serial.print("Gas : "); Serial.print(gas, 0); Serial.print(" ppm | Heart Rate : ");
   if (bpm) Serial.print(bpm); else Serial.print("--");
